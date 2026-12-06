@@ -241,3 +241,41 @@ export function resolveTargetUser(message) {
   if (mentions.length > 0) return mentions[0];
   return null;
 }
+
+
+/**
+ * Ubah JID ber-LID (@lid) jadi JID nomor telepon. Target hasil mention sering berupa LID,
+ * dan WhatsApp bisa menjawab "internal-server-error" untuk LID padahal nomor biasa berhasil.
+ */
+export async function toPnJid(conn, groupJid, jid) {
+  const s = String(jid || "");
+  if (!s.endsWith("@lid")) return jid;
+  try {
+    const meta = await conn.groupMetadata(groupJid);
+    const p = (meta?.participants || []).find((x) => x.id === jid || x.lid === jid);
+    const pn = [p?.phoneNumber, p?.jid, p?.id].find((x) => String(x || "").endsWith("@s.whatsapp.net"));
+    if (pn) return pn;
+  } catch {
+    /* lanjut ke pemetaan Baileys */
+  }
+  try {
+    const pn = await conn.signalRepository?.lidMapping?.getPNForLID?.(jid);
+    if (pn) return String(pn).includes("@") ? pn : `${pn}@s.whatsapp.net`;
+  } catch {
+    /* tidak tersedia */
+  }
+  return jid;
+}
+
+/** groupParticipantsUpdate dengan nomor telepon lebih dulu; kalau gagal, coba JID aslinya. */
+export async function updateParticipants(conn, groupJid, jids, action) {
+  const resolved = await Promise.all(jids.map((j) => toPnJid(conn, groupJid, j)));
+  try {
+    return await conn.groupParticipantsUpdate(groupJid, resolved, action);
+  } catch (err) {
+    if (resolved.some((r, i) => r !== jids[i])) {
+      return await conn.groupParticipantsUpdate(groupJid, jids, action);
+    }
+    throw err;
+  }
+}

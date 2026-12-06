@@ -86,7 +86,7 @@ function coolingDown(userKey) {
 /**
  * @returns {{ ok: boolean, reason?: string }}
  */
-export async function evaluatePolicy(message, command, { privileged = false } = {}) {
+export async function evaluatePolicy(message, command, { privileged = false, premium = false } = {}) {
   const policy = await loadGlobal();
   const name = (command.patternName || "").toLowerCase();
 
@@ -123,7 +123,7 @@ export async function evaluatePolicy(message, command, { privileged = false } = 
     }
   }
 
-  if (!privileged) {
+  if (!privileged && !premium) {
     const userKey = `${message.from}:${message.sender}`;
     if (coolingDown(userKey)) {
       return { ok: false, reason: "COOLDOWN" };

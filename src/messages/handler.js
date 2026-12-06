@@ -5,7 +5,7 @@
 
 import { findCommand } from "../plugins.js";
 import { validateCommand } from "../utils/validation.js";
-import { checkCommandAccess, isPrivileged } from "../utils/access.js";
+import { checkCommandAccess, isPrivileged, isPremiumMessage } from "../utils/access.js";
 import { sendError, ackCommand } from "../utils/message.js";
 import { validateGroupPermissions } from "../utils/group.js";
 import { groupCache } from "../utils/cache.js";
@@ -108,7 +108,7 @@ export async function messageHandler(params) {
     }
 
     // Global policies (quiet hours, rate limit, …)
-    const policy = await evaluatePolicy(message, command, { privileged });
+    const policy = await evaluatePolicy(message, command, { privileged, premium: await isPremiumMessage(message, conn) });
     if (!policy.ok) {
       // Cooldown singkat: diam saja, jangan menambah balasan
       if (policy.reason === "COOLDOWN") return;

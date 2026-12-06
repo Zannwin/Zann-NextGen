@@ -13,6 +13,13 @@ import {
   isOwnerMessage,
   normalizeNumber,
   isPrivileged,
+  addOwner,
+  removeOwner,
+  listExtraOwners,
+  getMainOwnerNumbers,
+  addPrem,
+  removePrem,
+  listPrem,
 } from "../utils/access.js";
 import { resolveTargetUser, displayId } from "../utils/group.js";
 import { downloadQuotedOrSelf } from "../utils/media.js";
@@ -325,3 +332,70 @@ command(
   }
 );
 
+
+// ==================== OWNER & PREMIUM ====================
+function targetNumberOf(message, cmd) {
+  const raw = (getCommandArgs(message.body, cmd) || "").trim();
+  const mentions = message.message?.contextInfo?.mentionedJid || [];
+  const target = raw || resolveTargetUser(message) || mentions[0] || "";
+  return normalizeNumber(target);
+}
+
+const mdList = (arr) => (arr.length ? arr.map((n, i) => `${i + 1}. ${n}`).join("\n") : "_(kosong)_");
+
+function defineListCommand({ pattern, desc, title, note, add, del, list, mainList }) {
+  const params = (verb) => ({
+    argsRequired: false,
+    requiresQuoted: "optional",
+    format: "<nomor|@user>",
+    description: `${verb} lewat nomor, mention, atau reply. Tanpa target: tampilkan daftar.`,
+  });
+
+  command(
+    { pattern: `add${pattern}`, fromMe: true, desc: `Tambah ${desc}`, usage: `.add${pattern} <nomor|@user>`, params: params(`Tambah ${desc}`), type: "owner" },
+    async (message, conn) => {
+      const n = targetNumberOf(message, `add${pattern}`);
+      if (!n) {
+        const all = [...(mainList ? mainList() : []), ...(await list())];
+        return await reply(conn, message, `*${title}:*\n${mdList([...new Set(all)])}\n\nTambah: \`${BOT_INFO.PREFIX}add${pattern} 628xxx\`\nHapus: \`${BOT_INFO.PREFIX}del${pattern} 628xxx\``);
+      }
+      if (mainList && mainList().includes(n)) return await replyOk(conn, message, `*${n}* sudah ${desc} utama.`);
+      await add(n);
+      await replyOk(conn, message, `✅ ${desc} ditambahkan: *${n}*${note ? `\n${note}` : ""}`);
+    }
+  );
+
+  command(
+    { pattern: `del${pattern}`, fromMe: true, desc: `Hapus ${desc}`, usage: `.del${pattern} <nomor|@user>`, params: params(`Hapus ${desc}`), type: "owner" },
+    async (message, conn) => {
+      const n = targetNumberOf(message, `del${pattern}`);
+      if (!n) return await replyFail(conn, message, `Tulis nomornya: \`${BOT_INFO.PREFIX}del${pattern} 628xxx\``);
+      if (mainList && mainList().includes(n)) return await replyFail(conn, message, "Itu owner utama (dari pengaturan OWNER_NUMBER), tidak bisa dihapus lewat command.");
+      const before = await list();
+      if (!before.includes(n)) return await replyFail(conn, message, `*${n}* tidak ada di daftar.`);
+      await del(n);
+      await replyOk(conn, message, `${desc} dihapus: *${n}*`);
+    }
+  );
+}
+
+defineListCommand({
+  pattern: "own",
+  desc: "owner",
+  title: "Daftar owner",
+  note: "Owner baru punya akses penuh ke command owner.",
+  add: addOwner,
+  del: removeOwner,
+  list: listExtraOwners,
+  mainList: getMainOwnerNumbers,
+});
+
+defineListCommand({
+  pattern: "prem",
+  desc: "pengguna premium",
+  title: "Daftar premium",
+  note: "Premium bebas dari cooldown dan batas rate per pengguna.",
+  add: addPrem,
+  del: removePrem,
+  list: listPrem,
+});

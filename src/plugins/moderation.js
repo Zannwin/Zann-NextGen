@@ -18,10 +18,11 @@ import {
   getWarns,
   resetWarns,
 } from "../utils/groupSettings.js";
-import { resolveTargetUser, displayId } from "../utils/group.js";
+import { resolveTargetUser, displayId, updateParticipants } from "../utils/group.js";
 import { normalizeNumber } from "../utils/access.js";
 import { t } from "../utils/i18n.js";
 import { BOT_INFO } from "../config/constants.js";
+import logger from "../utils/logger.js";
 import { groupCache } from "../utils/cache.js";
 
 function onOff(v) {
@@ -224,7 +225,7 @@ command(
 
       if (count >= limit) {
         try {
-          await conn.groupParticipantsUpdate(message.from, [target], "remove");
+          await updateParticipants(conn, message.from, [target], "remove");
           await resetWarns(message.from, norm);
           const kicked = (await t("KICKED_WARNS")).replace(
             "@user",
@@ -339,6 +340,39 @@ command(
   }
 );
 
+// Baileys kadang melempar error saat membaca balasan server padahal aksinya sudah berhasil.
+// Cek keanggotaan langsung ke grup: true = masih ada, false = sudah tidak ada, null = tidak bisa dicek.
+async function stillInGroup(conn, groupJid, targets) {
+  try {
+    const meta = await conn.groupMetadata(groupJid);
+    const want = new Set(targets.map((t) => normalizeNumber(t)).filter(Boolean));
+    return (meta.participants || []).some((p) =>
+      [p.id, p.lid, p.phoneNumber, p.jid].some((x) => x && want.has(normalizeNumber(x)))
+    );
+  } catch {
+    return null;
+  }
+}
+
+function adminErrorText(err) {
+  const m = String(err?.message || err || "");
+  if (/forbidden|not-authorized|403/i.test(m)) return "bot belum admin atau tidak punya izin.";
+  return m || "alasan tidak diketahui.";
+}
+
+// Ambil target dari reply/mention, atau dari nomor yang diketik (boleh lebih dari satu).
+function targetsFromMessage(message, raw = "") {
+  const out = new Set();
+  const replied = resolveTargetUser(message);
+  if (replied) out.add(replied);
+  for (const j of message.message?.contextInfo?.mentionedJid || []) out.add(j);
+  for (const tok of String(raw).split(/[\s,]+/)) {
+    const digits = tok.replace(/[^\d]/g, "");
+    if (digits.length >= 8 && digits.length <= 15) out.add(`${digits}@s.whatsapp.net`);
+  }
+  return [...out];
+}
+
 command(
   {
     pattern: "kick",
@@ -352,17 +386,79 @@ command(
     botAdminRequired: true,
   },
   async (message, conn) => {
-    const target = resolveTargetUser(message);
-    if (!target) {
-      await replyFail(conn, message, "Reply/mention seorang user.");
+    const targets = targetsFromMessage(message, getCommandArgs(message.body, "kick"));
+    if (!targets.length) {
+      await replyFail(conn, message, "Reply/mention seorang user, atau tulis nomornya: `.kick 628xxx`");
       return;
     }
     try {
-      await conn.groupParticipantsUpdate(message.from, [target], "remove");
+      await updateParticipants(conn, message.from, targets, "remove");
       groupCache.delete(message.from);
-      await replyOk(conn, message, `Dikeluarkan: @${displayId(target)}`);
-    } catch {
-      await replyFail(conn, message, "Gagal mengeluarkan (bot harus admin).");
+      await replyOk(conn, message, `✅ Dikeluarkan: ${targets.map((t) => `@${displayId(t)}`).join(", ")}`);
+    } catch (err) {
+      logger.warn("kick:", err?.message || err);
+      groupCache.delete(message.from);
+      if ((await stillInGroup(conn, message.from, targets)) === false) {
+        await replyOk(conn, message, `✅ Dikeluarkan: ${targets.map((t) => `@${displayId(t)}`).join(", ")}`);
+      } else {
+        await replyFail(conn, message, `Gagal mengeluarkan: ${adminErrorText(err)}`);
+      }
+    }
+  }
+);
+
+command(
+  {
+    pattern: "addgrup",
+    fromMe: false,
+    desc: "Tambahkan anggota ke grup lewat nomor",
+    usage: ".addgrup <nomor> (boleh banyak, pisah spasi) atau reply/mention",
+    params: { argsRequired: false, requiresQuoted: "optional", format: "<nomor|@user>", description: "Masukkan satu atau beberapa nomor ke grup ini. Bot harus admin. Kalau nomor membatasi undangan grup, link undangan dikirim lewat PM." },
+    type: "admin",
+    groupOnly: true,
+    adminOnly: true,
+    botAdminRequired: true,
+  },
+  async (message, conn) => {
+    const targets = targetsFromMessage(message, getCommandArgs(message.body, "addgrup"));
+    if (!targets.length) {
+      await replyFail(conn, message, "Tulis nomornya: `.addgrup 628123456789` (atau reply/mention orangnya).");
+      return;
+    }
+    try {
+      const res = await conn.groupParticipantsUpdate(message.from, targets, "add");
+      groupCache.delete(message.from);
+      const ok = [], bad = [];
+      let invite = null;
+      for (const r of res || []) {
+        const st = String(r.status);
+        const who = `@${displayId(r.jid || "")}`;
+        if (st === "200") ok.push(who);
+        else if (st === "409") bad.push(`${who} (sudah di grup)`);
+        else if (st === "408") bad.push(`${who} (baru saja keluar)`);
+        else if (st === "403") {
+          bad.push(`${who} (privasi: link undangan dikirim ke PM)`);
+          try {
+            invite ||= `https://chat.whatsapp.com/${await conn.groupInviteCode(message.from)}`;
+            await conn.sendMessage(r.jid, { text: `Kamu diundang ke grup:\n${invite}` });
+          } catch { /* abaikan */ }
+        } else if (st === "404") bad.push(`${who} (nomor tidak terdaftar)`);
+        else bad.push(`${who} (gagal, kode ${st})`);
+      }
+      const lines = [];
+      if (ok.length) lines.push(`✅ Ditambahkan: ${ok.join(", ")}`);
+      if (bad.length) lines.push(`⚠️ ${bad.join("\n⚠️ ")}`);
+      await reply(conn, message, lines.join("\n") || "Tidak ada hasil.", {
+        mentions: [...(res || []).map((r) => r.jid).filter(Boolean)],
+      });
+    } catch (err) {
+      logger.warn("addgrup:", err?.message || err);
+      groupCache.delete(message.from);
+      if ((await stillInGroup(conn, message.from, targets)) === true) {
+        await replyOk(conn, message, `✅ Ditambahkan: ${targets.map((t) => `@${displayId(t)}`).join(", ")}`);
+      } else {
+        await replyFail(conn, message, `Gagal menambahkan: ${adminErrorText(err)}`);
+      }
     }
   }
 );
