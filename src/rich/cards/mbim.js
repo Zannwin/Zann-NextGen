@@ -53,7 +53,7 @@ html,body{background:transparent;color:var(--ink);font-family:var(--sys);min-hei
 .meta{min-width:0;flex:1;}
 .title{font-size:14px;font-weight:800;}
 .sub{font-size:10.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px;scrollbar-width:none;}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:8px;margin-bottom:8px;scrollbar-width:none;}
 .chips::-webkit-scrollbar{display:none;}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:20px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#ffffff;}

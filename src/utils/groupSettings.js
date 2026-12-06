@@ -6,12 +6,21 @@ import { kvGet, kvSet } from "../database/botKv.js";
 
 const PREFIX = "gset:";
 
+export const DEFAULT_WELCOME =
+  "╭───〔 👋 *SELAMAT DATANG* 〕\n│ Halo @user!\n│ Selamat bergabung di *@group*\n│ Kamu anggota ke-*@count* ✨\n╰──────────────\n_Baca deskripsi grup dan jaga sopan santun ya!_";
+export const DEFAULT_GOODBYE =
+  "╭───〔 🥀 *SAMPAI JUMPA* 〕\n│ @user telah keluar dari *@group*\n│ Sisa anggota: *@count*\n╰──────────────\n_Terima kasih sudah pernah bersama kami._";
+// Teks bawaan versi lama; dianggap "belum diubah" supaya ikut tampilan baru.
+export const LEGACY_TEXTS = new Set([
+  "👋 Welcome @user to *@group*!\nMembers: @count",
+  "👋 @user left *@group*.",
+]);
+
 const DEFAULTS = {
   welcome: false,
-  welcomeText:
-    "👋 Welcome @user to *@group*!\nMembers: @count",
+  welcomeText: DEFAULT_WELCOME,
   goodbye: false,
-  goodbyeText: "👋 @user left *@group*.",
+  goodbyeText: DEFAULT_GOODBYE,
   antilink: false,
   antispam: false,
   antispamLimit: 5,

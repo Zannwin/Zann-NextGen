@@ -23,6 +23,7 @@ import {
 } from "../utils/group.js";
 import { downloadQuotedOrSelf } from "../utils/media.js";
 import { groupCache } from "../utils/cache.js";
+import { updateParticipants } from "../utils/group.js";
 import { isPnUser, isLidUser } from "../functions.js";
 import { USAGE_HINTS, BOT_INFO } from "../config/constants.js";
 
@@ -149,7 +150,7 @@ command(
       }
 
       await withTyping(conn, message.from, async () => {
-        await conn.groupParticipantsUpdate(message.from, [targetUser], "promote");
+        await updateParticipants(conn, message.from, [targetUser], "promote");
         groupCache.delete(message.from);
         await replyOk(
           conn,
@@ -186,7 +187,7 @@ command(
       }
 
       await withTyping(conn, message.from, async () => {
-        await conn.groupParticipantsUpdate(message.from, [targetUser], "demote");
+        await updateParticipants(conn, message.from, [targetUser], "demote");
         groupCache.delete(message.from);
         await replyOk(
           conn,

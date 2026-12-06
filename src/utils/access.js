@@ -7,6 +7,8 @@ import { kvGet, kvSet, seedBotKvFromEnv } from "../database/botKv.js";
 
 const MODE_KEY = "mode";
 const SUDO_KEY = "sudo";
+const OWNER_KEY = "owners";
+const PREM_KEY = "premium";
 
 /** Commands that always require privileged (even in public mode for management) */
 export const PRIVILEGED_COMMANDS = new Set([
@@ -27,7 +29,14 @@ export const PRIVILEGED_COMMANDS = new Set([
   "update",
   "monitor",
   "html",
+  "addown",
+  "delown",
+  "addprem",
+  "delprem",
 ]);
+
+/** Hanya owner asli; sudo pun tidak boleh. */
+const OWNER_STRICT = new Set(["broadcast", "addown", "delown", "addprem", "delprem"]);
 
 /** Owner-only (not sudo) — plugin may still allow sudo list */
 export const OWNER_ONLY_COMMANDS = new Set([
@@ -97,10 +106,92 @@ export function senderCandidates(message, conn) {
  */
 export function getOwnerNumbers() {
   const raw = BOT_INFO.OWNER || process.env.OWNER_NUMBER || "";
-  return raw
+  const main = raw
     .split(",")
     .map((s) => normalizeNumber(s))
     .filter(Boolean);
+  return [...new Set([...main, ...runtimeOwners])];
+}
+
+/** Owner utama dari env (tidak bisa dihapus lewat command). */
+export function getMainOwnerNumbers() {
+  return (BOT_INFO.OWNER || process.env.OWNER_NUMBER || "")
+    .split(",")
+    .map((s) => normalizeNumber(s))
+    .filter(Boolean);
+}
+
+// Owner tambahan (.addown) disimpan di BotKV, dicache supaya isOwnerMessage tetap sinkron.
+let runtimeOwners = [];
+let ownersLoadedAt = 0;
+
+export async function refreshOwners(force = false) {
+  if (!force && Date.now() - ownersLoadedAt < 30_000) return;
+  try {
+    const stored = (await kvGet(OWNER_KEY)) || [];
+    runtimeOwners = (Array.isArray(stored) ? stored : []).map(normalizeNumber).filter(Boolean);
+    ownersLoadedAt = Date.now();
+  } catch {
+    /* BotKV belum siap */
+  }
+}
+
+async function readList(key) {
+  await ensureSeeded();
+  const stored = (await kvGet(key)) || [];
+  return (Array.isArray(stored) ? stored : []).map(normalizeNumber).filter(Boolean);
+}
+
+async function writeList(key, list) {
+  await kvSet(key, [...new Set(list)]);
+}
+
+export async function listExtraOwners() {
+  return readList(OWNER_KEY);
+}
+
+export async function addOwner(number) {
+  const n = normalizeNumber(number);
+  if (!n) throw new Error("Nomor tidak valid");
+  const list = await readList(OWNER_KEY);
+  if (!list.includes(n)) list.push(n);
+  await writeList(OWNER_KEY, list);
+  await refreshOwners(true);
+  return list;
+}
+
+export async function removeOwner(number) {
+  const n = normalizeNumber(number);
+  const list = (await readList(OWNER_KEY)).filter((x) => x !== n);
+  await writeList(OWNER_KEY, list);
+  await refreshOwners(true);
+  return list;
+}
+
+// Premium: bebas cooldown dan batas rate per pengguna.
+export const listPrem = () => readList(PREM_KEY);
+
+export async function addPrem(number) {
+  const n = normalizeNumber(number);
+  if (!n) throw new Error("Nomor tidak valid");
+  const list = await readList(PREM_KEY);
+  if (!list.includes(n)) list.push(n);
+  await writeList(PREM_KEY, list);
+  return list;
+}
+
+export async function removePrem(number) {
+  const n = normalizeNumber(number);
+  const list = (await readList(PREM_KEY)).filter((x) => x !== n);
+  await writeList(PREM_KEY, list);
+  return list;
+}
+
+export async function isPremiumMessage(message, conn) {
+  const prem = await listPrem();
+  if (!prem.length) return false;
+  const candidates = senderCandidates(message, conn);
+  return prem.some((p) => candidates.has(p));
 }
 
 async function ensureSeeded() {
@@ -199,11 +290,12 @@ export async function isPrivileged(message, conn) {
  */
 export async function checkCommandAccess(message, command, conn) {
   const name = (command.patternName || "").toLowerCase();
+  await refreshOwners();
   const privileged = await isPrivileged(message, conn);
   const owner = isOwnerMessage(message, conn);
 
   // Strict owner-only (broadcast); sudo mutations enforced in plugin for `#sudo`
-  if (name === "broadcast" && !owner && !message?.key?.fromMe) {
+  if (OWNER_STRICT.has(name) && !owner && !message?.key?.fromMe) {
     return { allowed: false, silent: false, reason: "OWNER_ONLY" };
   }
 

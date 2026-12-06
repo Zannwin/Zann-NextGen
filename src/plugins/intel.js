@@ -210,7 +210,11 @@ command(
       );
     }
 
-    const code = raw.replace(/https?:\/\/chat\.whatsapp\.com\//i, "").trim();
+    // Ambil kode saja; buang query seperti ?s=cl&p=a yang bikin "bad-request".
+    const code = raw.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/i)?.[1] || raw.match(/^[A-Za-z0-9]{10,}$/)?.[0] || "";
+    if (!code) {
+      return await replyFail(conn, message, "Link undangan tidak valid. Contoh: `.join https://chat.whatsapp.com/KodeUndangan`");
+    }
 
     await withTyping(conn, message.from, async () => {
       try {
@@ -238,6 +242,15 @@ command(
 );
 
 // ==================== JOIN GROUP VIA LINK ====================
+function friendlyJoinError(err) {
+  const m = String(err?.message || err);
+  if (/bad-request/i.test(m)) return "kode undangan tidak valid atau sudah dicabut.";
+  if (/not-authorized|forbidden|401|403/i.test(m)) return "bot tidak boleh masuk (kemungkinan dikeluarkan dari grup itu sebelumnya).";
+  if (/gone|410/i.test(m)) return "link undangan sudah kedaluwarsa.";
+  if (/conflict|409/i.test(m)) return "bot sudah ada di grup itu.";
+  return m;
+}
+
 command(
   {
     pattern: "join",
@@ -250,7 +263,7 @@ command(
   async (message, conn) => {
     const privileged = await isPrivileged(message, conn);
     if (!privileged) {
-      return await replyFail(conn, message, "Only the bot owner can instruct the bot to join groups.");
+      return await replyFail(conn, message, "Hanya owner bot yang bisa menyuruh bot masuk grup.");
     }
 
     const raw = (getCommandArgs(message.body, "join") || "").trim();
@@ -258,21 +271,25 @@ command(
       return await replyFail(
         conn,
         message,
-        `Usage: \`${BOT_INFO.PREFIX}join https://chat.whatsapp.com/CodeHere\``
+        `Cara pakai: \`${BOT_INFO.PREFIX}join https://chat.whatsapp.com/KodeUndangan\``
       );
     }
 
-    const code = raw.replace(/https?:\/\/chat\.whatsapp\.com\//i, "").trim();
+    // Ambil kode saja; buang query seperti ?s=cl&p=a yang bikin "bad-request".
+    const code = raw.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/i)?.[1] || raw.match(/^[A-Za-z0-9]{10,}$/)?.[0] || "";
+    if (!code) {
+      return await replyFail(conn, message, "Link undangan tidak valid. Contoh: `.join https://chat.whatsapp.com/KodeUndangan`");
+    }
 
     await withTyping(conn, message.from, async () => {
       try {
         await ackCommand(conn, message, "⏳");
         const groupId = await conn.groupAcceptInvite(code);
         await ackCommand(conn, message, "✅");
-        return await replyOk(conn, message, `Joined group successfully! JID: \`${groupId}\``);
+        return await replyOk(conn, message, `Berhasil masuk grup! JID: \`${groupId}\``);
       } catch (err) {
         await ackCommand(conn, message, "❌");
-        return await replyFail(conn, message, `Failed to join group: ${err?.message || err}`);
+        return await replyFail(conn, message, `Gagal masuk grup: ${friendlyJoinError(err)}`);
       }
     });
   }

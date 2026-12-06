@@ -53,7 +53,7 @@ html,body{background:transparent;color:var(--ink);font-family:var(--sys);min-hei
 .meta{min-width:0;flex:1;}
 .title{font-size:14px;font-weight:800;}
 .sub{font-size:10.5px;color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;}
-.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px;scrollbar-width:none;}
+.chips{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:8px;margin-bottom:8px;scrollbar-width:none;}
 .chips::-webkit-scrollbar{display:none;}
 .chip{flex:none;border:1px solid var(--line);background:var(--card);color:var(--soft);border-radius:20px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#ffffff;}
@@ -87,7 +87,7 @@ module.exports = { quoteOf, apply: (o) => o, enabled: () => false }
     __BASECSS__
     html,body{min-height:0}
     .ar{background:#0b0d12;color:#fff;font-family:var(--sys);padding-bottom:10px;user-select:none;-webkit-user-select:none}
-    .tabs{display:flex;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid #1f2430;background:#0e1118}
+    .tabs{display:flex;flex-wrap:wrap;scrollbar-width:none;border-bottom:1px solid #1f2430;background:#0e1118}
     .tabs::-webkit-scrollbar{display:none}
     .tab{flex:1 0 auto;padding:14px 16px 12px;font-size:15px;font-weight:600;color:#9aa3b5;text-align:center;white-space:nowrap;cursor:pointer;border-bottom:3px solid transparent}
     .tab.on{color:#fff;border-bottom-color:#fff}
