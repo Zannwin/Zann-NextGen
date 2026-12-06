@@ -1,0 +1,16 @@
+ZANN NextGen
+Dikembangkan oleh Zannwin.
+
+Based on X-Asena 4.3.0 by Neeraj-x0 (original base creator):
+https://github.com/Neeraj-x0/X-Asena
+
+This distribution retains the upstream AGPL-3.0 license (see LICENSE) and
+upstream copyright notices. Modifications by Zannwin in this build:
+- ZANN branding and default sticker metadata.
+- Menu list button + structured categories, Indonesian command descriptions.
+- Sticker commands (.s, .saudio, .brat), view-once recovery (.vv), remove.bg setup.
+- Pterodactyl deployment documentation and environment template.
+- Simple rich command menu (.richmenu).
+
+The upstream project and Baileys are independent projects; ZANN is not
+affiliated with WhatsApp or Meta.
